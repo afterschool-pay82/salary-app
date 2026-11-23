@@ -8534,20 +8534,20 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "891020",
     "bankName": "국민은행",
     "material": 0,
-    "lessons": "12",
+    "lessons": "11",
     "baseRate": 37000,
     "counts": {
-      "c12": 19
+      "c11": 11
     },
-    "grossPay": 703000,
+    "grossPay": 373010,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 567321,
+    "stdPay": 301019,
     "specialTax": 0,
-    "indAccTax": 1870,
-    "incomeTax": 21090,
-    "localTax": 2100,
-    "netPay": 677940
+    "indAccTax": 990,
+    "incomeTax": 11190,
+    "localTax": 1110,
+    "netPay": 359720
   },
   {
     "school": "연학초",
