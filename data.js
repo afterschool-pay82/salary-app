@@ -8537,17 +8537,17 @@ window.PAYROLL_PUBLIC_DATA = [
     "lessons": "11",
     "baseRate": 37000,
     "counts": {
-      "c11": 11
+      "c11": 19
     },
-    "grossPay": 373010,
+    "grossPay": 644290,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 301019,
+    "stdPay": 519942,
     "specialTax": 0,
-    "indAccTax": 990,
-    "incomeTax": 11190,
-    "localTax": 1110,
-    "netPay": 359720
+    "indAccTax": 1710,
+    "incomeTax": 19320,
+    "localTax": 1930,
+    "netPay": 621330
   },
   {
     "school": "연학초",
