@@ -655,7 +655,8 @@
     if (isPayrollMonthLocked(month)) return;
     const records = getRecords().filter(r => r.month === month);
     if (!records.length) return alert('마감할 급여자료가 없습니다.');
-    if (records.some(r => r.recoveryNeedsReview)) return alert('복구 자료는 검증 후 마감해야 합니다.');
+    if (records.some(r => r.recoveryDraft)) return alert('복사한 임시 정산 내역을 모두 확인하고 저장한 후 마감하세요.');
+    if (records.some(r => r.recoveryNeedsReview) && !confirm('복구된 과거 지급자료입니다. 실제 지급대장과 금액을 대조했으며 조회용으로 마감하시겠습니까? 개인정보 미확인 표시와 신고·이체 제한은 유지됩니다.')) return;
     if (!confirm(`[${month}] 귀속 급여 ${records.length}건을 마감하시겠습니까? 지급 완료 후 진행하세요. 마감 후 수정할 수 없습니다.`)) return;
     localStorage.setItem(MONTH_LOCK_PREFIX + month, 'yes');
     renderTable();
@@ -689,8 +690,8 @@
 
     let records = getRecords();
     const sourceRecords = records.filter(r => r.month === cleanSourceMonth);
-    if (sourceRecords.some(r=>r.recoveryNeedsReview)) return alert("복구 자료의 개인정보와 정산 내역을 먼저 확인해야 합니다. 자동 복사를 중단합니다.");
-    if (sourceRecords.some(r => r.recoveryNeedsReview)) return alert("명세서 복구 자료에는 주민번호와 계좌가 없습니다. 이 자료는 복사할 수 없습니다. 전체 백업에서 복사하고 실제 정산 내역을 확인하세요.");
+    const recoveredSource = sourceRecords.some(r => r.recoveryNeedsReview || r.recoveryDraft);
+    if (recoveredSource && !confirm('복구 자료를 당월 임시 정산 명단으로 복사합니다. 원본은 유지되며 당월 지급액·세금·회차별 인원은 0으로 시작합니다. 단가, 실제 수업 인원, 주민번호 및 계좌를 확인하고 각 건을 저장해야 합니다. 진행할까요?')) return;
 
     if (sourceRecords.length === 0) {
       return alert(`[${cleanSourceMonth}] 월에 등록된 데이터가 없습니다. 원본 월을 다시 확인해 주세요.`);
@@ -712,21 +713,22 @@
       records = records.filter(r => r.month !== currentMonth);
     }
 
-    let newIdBase = Date.now();
+    let newIdBase = Math.max(Date.now(), ...records.map(r => Number(r.id)||0)) + 1;
     const clonedRecords = sourceRecords.map((item, idx) => {
       return {
         ...item,
         id: newIdBase + idx,
         month: currentMonth,
         prevAddition: 0,
-        prevDeduction: 0
+        prevDeduction: 0,
+        ...(recoveredSource ? {recoveryNeedsReview:true,recoveryDraft:true,counts:{},lessons:'',material:0,grossPay:0,stdPay:0,specialTax:0,indAccTax:0,incomeTax:0,localTax:0,netPay:0,note:'임시 복사: 당월 정산 및 개인정보 확인 필요'} : {})
       };
     });
 
     records.push(...clonedRecords);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
 
-    recalculateAllData(false);
+    if (recoveredSource) renderTable(); else recalculateAllData(false);
 
     alert(
       `✅ [${cleanSourceMonth}] 데이터 ${clonedRecords.length}건이\n` +
@@ -1172,7 +1174,15 @@
     if (currentEditId) {
       const idx = records.findIndex(r => r.id === currentEditId);
       if (idx !== -1) {
-        records[idx] = { ...records[idx], ...recordData };
+        const old = records[idx];
+        if (old.recoveryDraft) {
+          if (pureRrn.length !== 13 || !bankName || !/^\d{3}$/.test(bankCode) || !/^\d{5,}$/.test(accountNumber.replace(/-/g,''))) return alert('주민등록번호 13자리, 은행, 은행코드, 계좌번호를 확인하세요.');
+          if (!confirm('당월 실제 정산 내역과 개인정보를 원본 자료로 확인했습니까? 확인하면 이 건의 임시 상태를 해제합니다.')) return;
+          records[idx] = {...old,...recordData,recoveryDraft:false,recoveryNeedsReview:false};
+        } else {
+          if (old.recoveryNeedsReview) return alert('복구된 과거 자료는 금액 보존을 위해 수정하지 않습니다. 당월로 복사하여 정산하세요.');
+          records[idx] = { ...old, ...recordData };
+        }
       }
       alert(`[${name}] 님의 정보가 수정되었습니다.`);
     } else {
@@ -1225,7 +1235,7 @@
         <td style="font-weight:600; color:#1f1f1f;">${item.school}</td>
         <td><span class="badge-cat cat-${cat}">${cat}</span></td>
         <td>${item.subject}</td>
-        <td><span class="name-link" onclick="openEditRecordModal(${item.id})" title="잠긴 월은 수정할 수 없습니다">${item.name}</span></td>
+        <td><span class="name-link" onclick="openEditRecordModal(${item.id})" title="잠긴 월은 수정할 수 없습니다">${item.name}</span>${item.recoveryDraft ? ' <strong style="color:#ad6800">[확인 필요]</strong>' : ''}</td>
         <td style="font-family:-apple-system, sans-serif; font-size:11.5px;">${rrnMasked}</td>
         <td style="font-size:11.5px; color:#555;">${bInfo}</td>
         <td style="font-size:11.5px; font-family:-apple-system, sans-serif;">${aInfo}</td>
@@ -1297,7 +1307,7 @@
   }
 
   function exportSchoolSplitTransferCSV() {
-    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && r.recoveryNeedsReview)) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
+    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && (r.recoveryNeedsReview || !/^\d{13}$/.test(String(r.rrn||'').replace(/\D/g,'')) || !r.accountNumber || !r.bankCode))) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
@@ -1407,7 +1417,7 @@
   }
 
   function exportTaxCombinedCSV() {
-    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && r.recoveryNeedsReview)) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
+    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && (r.recoveryNeedsReview || !/^\d{13}$/.test(String(r.rrn||'').replace(/\D/g,'')) || !r.accountNumber || !r.bankCode))) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
