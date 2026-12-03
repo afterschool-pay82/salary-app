@@ -139,7 +139,7 @@
       <button class="btn btn-copy" onclick="document.getElementById('restoreSlip').click()">📂 명세서 자료 복구</button>
       <input type="file" id="restoreBackup" accept=".json" hidden onchange="restorePayroll(this,false)">
       <input type="file" id="restoreSlip" accept=".js" hidden onchange="restorePayroll(this,true)">
-      <button class="btn" onclick="closeSeptemberPayroll()">🔒 9월 급여 마감 (지급 후)</button>
+      <button class="btn" id="monthlyCloseButton" onclick="closeSelectedPayroll()">🔒 선택 월 급여 마감 (지급 후)</button>
     </div>
 
     <div class="action-bar-row">
@@ -630,27 +630,35 @@
     alert(`[${targetSchool}] 학교가 삭제되었습니다.`);
   }
 
-  // 월별 잠금: 귀속월 기준 전전월 이전은 자동 잠금, 전월 귀속분은 다음 달 지급 전까지 편집 가능.
-  // 예외 해제는 브라우저별로 저장되며 다른 브라우저와 동기화되지 않습니다.
+  // 월별 수동 마감. 기존 9월 수동 마감도 유지합니다.
   const PAYROLL_LOCK_KEY = 'afterschool_payroll_september_2026_closed_v1';
+  const MONTH_LOCK_PREFIX = 'afterschool_payroll_closed_month_';
   function isPayrollMonthLocked(month) {
-    if (!/^\d{4}-\d{2}$/.test(month || '')) return true;
-    const now = new Date();
-    const editableMonth = getPreviousMonthString(); // 예: 11월에는 10월 귀속분 정산 가능
-    if (month === '2026-09' && localStorage.getItem(PAYROLL_LOCK_KEY) === 'yes') return true;
-    return month < editableMonth;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) return true;
+    return localStorage.getItem(MONTH_LOCK_PREFIX + month) === 'yes' ||
+      (month === '2026-09' && localStorage.getItem(PAYROLL_LOCK_KEY) === 'yes');
   }
   function requireEditableMonth(month) {
     if (!isPayrollMonthLocked(month)) return true;
-    alert(`[${month}] 급여는 마감되어 수정·등록·삭제할 수 없습니다. 조회와 내보내기는 가능합니다.`);
+    alert(`[${month}] 급여는 마감되어 수정·등록·삭제할 수 없습니다.`);
     return false;
   }
-  function closeSeptemberPayroll() {
-    if (localStorage.getItem(PAYROLL_LOCK_KEY) === 'yes') return alert('2026년 9월 급여는 이미 잠겼습니다.');
-    if (!confirm('2026년 9월 급여를 잠그시겠습니까?\n잠그면 이 브라우저에서 다시 수정할 수 없습니다.\n급여 지급과 명세서 확인을 마친 뒤 진행하세요.')) return;
-    localStorage.setItem(PAYROLL_LOCK_KEY, 'yes');
+  function updateMonthlyCloseButton() {
+    const month = document.getElementById('activeMonth').value;
+    const button = document.getElementById('monthlyCloseButton');
+    const locked = isPayrollMonthLocked(month);
+    button.textContent = month ? `🔒 ${month} 급여 ${locked ? '마감 완료' : '마감 (지급 후)'}` : '🔒 귀속월 선택';
+    button.disabled = !month || locked;
+  }
+  function closeSelectedPayroll() {
+    const month = document.getElementById('activeMonth').value;
+    if (isPayrollMonthLocked(month)) return;
+    const records = getRecords().filter(r => r.month === month);
+    if (!records.length) return alert('마감할 급여자료가 없습니다.');
+    if (records.some(r => r.recoveryNeedsReview)) return alert('복구 자료는 검증 후 마감해야 합니다.');
+    if (!confirm(`[${month}] 귀속 급여 ${records.length}건을 마감하시겠습니까? 지급 완료 후 진행하세요. 마감 후 수정할 수 없습니다.`)) return;
+    localStorage.setItem(MONTH_LOCK_PREFIX + month, 'yes');
     renderTable();
-    alert('2026년 9월 급여가 잠겼습니다.');
   }
 
   function copyPreviousMonthData() {
@@ -1178,6 +1186,7 @@
   }
 
   function renderTable() {
+    updateMonthlyCloseButton();
     const records = getRecords();
     const schoolFilter = document.getElementById('schoolFilter').value;
     const activeMonth = document.getElementById('activeMonth').value;
