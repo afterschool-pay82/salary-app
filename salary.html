@@ -135,6 +135,10 @@
       <button class="btn btn-setting" onclick="openSchoolSettingModal()">학교별 회차 설정</button>
       <button class="btn btn-publish" onclick="exportDataJs()">📢 명세서 데이터 발행 (data.js 저장)</button>
       <button class="btn btn-primary" onclick="downloadFullBackup()">💾 급여 전체 백업</button>
+      <button class="btn btn-copy" onclick="document.getElementById('restoreBackup').click()">📂 급여 전체 복구</button>
+      <button class="btn btn-copy" onclick="document.getElementById('restoreSlip').click()">📂 명세서 자료 복구</button>
+      <input type="file" id="restoreBackup" accept=".json" hidden onchange="restorePayroll(this,false)">
+      <input type="file" id="restoreSlip" accept=".js" hidden onchange="restorePayroll(this,true)">
       <button class="btn" onclick="closeSeptemberPayroll()">🔒 9월 급여 마감 (지급 후)</button>
     </div>
 
@@ -428,7 +432,7 @@
     document.getElementById('activeMonth').value = getPreviousMonthString();
 
     initSchoolDropdowns();
-    recalculateAllData(false);
+    renderTable();
   };
 
   function searchTeacher() {
@@ -488,6 +492,64 @@
     } catch (error) {
       alert('백업을 진행하지 못했습니다: ' + error.message + '\n기존 급여자료는 변경되지 않았습니다.');
     }
+  }
+
+
+  function validateRestoreRows(rows) {
+    if (!Array.isArray(rows) || !rows.length) throw Error('복구할 급여자료가 없습니다.');
+    for (const r of rows) {
+      if (!r || typeof r !== 'object' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month) || !['name','school','subject'].every(k => typeof r[k] === 'string' && r[k].trim()) || !Number.isFinite(r.grossPay) || !Number.isFinite(r.netPay)) throw Error('급여자료 형식이 올바르지 않습니다.');
+      for (const v of Object.values(r)) if (typeof v === 'string' && /[<>]/.test(v)) throw Error('허용되지 않는 문자가 있습니다.');
+    }
+  }
+  function restoreSummary(rows) {
+    return [...new Set(rows.map(r=>r.month))].sort().map(m=>`${m}: ${rows.filter(r=>r.month===m).length}건`).join('\n');
+  }
+  async function restorePayroll(input, slip) {
+    const file=input.files[0]; input.value=''; if(!file) return;
+    try {
+      const raw=await file.text();
+      const old=getRecords();
+      let rows, schools, settings;
+      if (!slip) {
+        if(old.length) throw Error('기존 급여자료가 있어 전체 복구를 중단했습니다. 덮어쓰지 않습니다.');
+        const b=JSON.parse(raw);
+        if(b.format!=='afterschool-payroll-backup-v1') throw Error('지원하는 전체 백업 파일이 아닙니다.');
+        rows=JSON.parse(b.data[STORAGE_KEY]); schools=JSON.parse(b.data[SCHOOL_KEY]); settings=JSON.parse(b.data[SETTING_KEY]);
+        validateRestoreRows(rows);
+        if(b.recordCount!==rows.length || !Array.isArray(schools) || !schools.every(x=>typeof x==='string' && !/[<>"']/.test(x)) || !settings || typeof settings!=='object' || Array.isArray(settings)) throw Error('백업 형식이 올바르지 않습니다.');
+        if(new Set(rows.map(r=>r.id)).size!==rows.length || !rows.every(r=>Number.isSafeInteger(r.id))) throw Error('백업 내 자료 번호를 확인해야 합니다.');
+      } else {
+        if(!old.length) throw Error('먼저 급여 전체 백업을 복구하세요.');
+        const match=raw.match(/^\s*window\.PAYROLL_PUBLIC_DATA\s*=\s*(\[[\s\S]*\])\s*;?\s*$/);
+        if(!match) throw Error('명세서 data.js 형식이 올바르지 않습니다.');
+        const source=JSON.parse(match[1]); validateRestoreRows(source);
+        const months=new Set(old.map(r=>r.month));
+        const missing=source.filter(r=>!months.has(r.month));
+        if(!missing.length) throw Error('새로 복구할 월이 없습니다. 기존 월은 덮어쓰지 않습니다.');
+        const allowed=['school','category','month','subject','name','birth','bankName','material','lessons','baseRate','counts','grossPay','prevAddition','prevDeduction','stdPay','specialTax','indAccTax','incomeTax','localTax','netPay'];
+        let id=Math.max(Date.now(),...old.map(r=>Number(r.id)||0))+1;
+        rows=missing.map(r=>{
+          const n=Object.fromEntries(allowed.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]));
+          const birth=String(r.birth||'').replace(/\D/g,'').slice(0,6);
+          const candidates=old.filter(o=>o.name.trim()===r.name.trim() && birth.length===6 && String(o.rrn||o.birth||'').replace(/\D/g,'').slice(0,6)===birth);
+          const identities=new Set(candidates.map(o=>String(o.rrn||'').replace(/\D/g,'')));
+          const accounts=new Set(candidates.map(o=>JSON.stringify([o.bankName||'',o.bankCode||'',o.accountNumber||''])));
+          // 계좌 변경 및 동명이인 위험 때문에 자동으로 민감정보를 채우지 않습니다.
+          return {...n,id:id++,birth,rrn:'',accountNumber:'',bankCode:'',recoveryNeedsReview:true,note:'명세서 복구: 주민번호 및 계좌 직접 확인 필요'};
+        });
+        schools=[...new Set([...getSchools(),...rows.map(r=>r.school)])]; settings=getSettings();
+      }
+      if(!confirm(`${slip?'누락 월 명세서 복구':'전체 백업 복구'}\n${restoreSummary(rows)}\n\n${slip?'기존 월은 유지합니다. 복구된 명세서의 주민번호·계좌는 비워 둡니다. 이체에 사용하지 마세요.':'백업 당시 금액을 재계산 없이 복원합니다.'}\n진행할까요?`)) return;
+      if(JSON.stringify(getRecords())!==JSON.stringify(old)) throw Error('자료가 변경되었습니다. 다시 시도하세요.');
+      const values={[STORAGE_KEY]:JSON.stringify(slip?[...old,...rows]:rows),[SCHOOL_KEY]:JSON.stringify(schools),[SETTING_KEY]:JSON.stringify(settings)};
+      const previous=Object.fromEntries(Object.keys(values).map(k=>[k,localStorage.getItem(k)]));
+      try { for(const [k,v] of Object.entries(values)) localStorage.setItem(k,v); }
+      catch(e){for(const [k,v] of Object.entries(previous)){if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v);} throw e;}
+      initSchoolDropdowns(); document.getElementById('schoolFilter').value='전체'; currentSearchQuery=''; document.getElementById('teacherSearchInput').value='';
+      document.getElementById('activeMonth').value=rows.map(r=>r.month).sort().at(-1); renderTable();
+      alert('복구 완료: '+rows.length+'건. 기존 지급대장 및 이체자료와 대조하세요.');
+    } catch(e){alert('복구 안내: '+e.message);}
   }
 
   function getRecords() { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
@@ -613,6 +675,7 @@
 
     let records = getRecords();
     const sourceRecords = records.filter(r => r.month === cleanSourceMonth);
+    if (sourceRecords.some(r => r.recoveryNeedsReview)) return alert("명세서 복구 자료에는 주민번호와 계좌가 없습니다. 이 자료는 복사할 수 없습니다. 전체 백업에서 복사하고 실제 정산 내역을 확인하세요.");
 
     if (sourceRecords.length === 0) {
       return alert(`[${cleanSourceMonth}] 월에 등록된 데이터가 없습니다. 원본 월을 다시 확인해 주세요.`);
@@ -1218,6 +1281,7 @@
   }
 
   function exportSchoolSplitTransferCSV() {
+    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && r.recoveryNeedsReview)) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
@@ -1327,6 +1391,7 @@
   }
 
   function exportTaxCombinedCSV() {
+    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && r.recoveryNeedsReview)) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
