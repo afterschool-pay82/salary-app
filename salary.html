@@ -520,10 +520,14 @@
         if(b.recordCount!==rows.length || !Array.isArray(schools) || !schools.every(x=>typeof x==='string' && !/[<>"']/.test(x)) || !settings || typeof settings!=='object' || Array.isArray(settings)) throw Error('백업 형식이 올바르지 않습니다.');
         if(new Set(rows.map(r=>r.id)).size!==rows.length || !rows.every(r=>Number.isSafeInteger(r.id))) throw Error('백업 내 자료 번호를 확인해야 합니다.');
       } else {
-        if(!old.length) throw Error('먼저 급여 전체 백업을 복구하세요.');
         const match=raw.match(/^\s*window\.PAYROLL_PUBLIC_DATA\s*=\s*(\[[\s\S]*\])\s*;?\s*$/);
         if(!match) throw Error('명세서 data.js 형식이 올바르지 않습니다.');
         const source=JSON.parse(match[1]); validateRestoreRows(source);
+        for (const r of source) {
+          if (!['material','stdPay','indAccTax','incomeTax','localTax','specialTax'].every(k=>Number.isFinite(r[k]))) throw Error('명세서에 필요한 금액 항목이 누락되었습니다.');
+          if (typeof r.birth !== 'string' || !/^\d{6}$/.test(r.birth)) throw Error('생년월일 형식을 확인하세요.');
+          if (Object.values(r).some(v=>typeof v==='string' && /[<>"']/.test(v))) throw Error('명세서 문자열 형식을 확인하세요.');
+        }
         const months=new Set(old.map(r=>r.month));
         const missing=source.filter(r=>!months.has(r.month));
         if(!missing.length) throw Error('새로 복구할 월이 없습니다. 기존 월은 덮어쓰지 않습니다.');
@@ -675,6 +679,7 @@
 
     let records = getRecords();
     const sourceRecords = records.filter(r => r.month === cleanSourceMonth);
+    if (sourceRecords.some(r=>r.recoveryNeedsReview)) return alert("복구 자료의 개인정보와 정산 내역을 먼저 확인해야 합니다. 자동 복사를 중단합니다.");
     if (sourceRecords.some(r => r.recoveryNeedsReview)) return alert("명세서 복구 자료에는 주민번호와 계좌가 없습니다. 이 자료는 복사할 수 없습니다. 전체 백업에서 복사하고 실제 정산 내역을 확인하세요.");
 
     if (sourceRecords.length === 0) {
@@ -1027,7 +1032,7 @@
     }
 
     records = records.map(item => {
-      if (isPayrollMonthLocked(item.month)) return item;
+      if (isPayrollMonthLocked(item.month) || item.recoveryNeedsReview) return item;
       const taxes = calculateItemTaxes(adjustedGross(item));
       return {
         ...item,
@@ -1466,6 +1471,7 @@
 
   function exportDataJs() {
     const records = getRecords();
+    if (records.some(r=>r.recoveryNeedsReview)) return alert("복구 자료가 포함되어 있습니다. 검증 전 명세서 재발행을 중단합니다.");
     if (records.length === 0) return alert('등록된 정산 내역이 없습니다.');
 
     const exportList = [...records].sort((a, b) => {
