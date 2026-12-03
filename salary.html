@@ -525,7 +525,8 @@
         const source=JSON.parse(match[1]); validateRestoreRows(source);
         for (const r of source) {
           if (!['material','stdPay','indAccTax','incomeTax','localTax','specialTax'].every(k=>Number.isFinite(r[k]))) throw Error('명세서에 필요한 금액 항목이 누락되었습니다.');
-          if (typeof r.birth !== 'string' || !/^\d{6}$/.test(r.birth)) throw Error('생년월일 형식을 확인하세요.');
+          // 생년월일 누락 또는 비정상 형식은 미확인으로 보존하고 급여액 복구는 계속합니다.
+          if (r.birth != null && !['string','number'].includes(typeof r.birth)) throw Error('생년월일 자료 구조를 확인하세요.');
           if (Object.values(r).some(v=>typeof v==='string' && /[<>"']/.test(v))) throw Error('명세서 문자열 형식을 확인하세요.');
         }
         const months=new Set(old.map(r=>r.month));
@@ -535,16 +536,17 @@
         let id=Math.max(Date.now(),...old.map(r=>Number(r.id)||0))+1;
         rows=missing.map(r=>{
           const n=Object.fromEntries(allowed.filter(k=>Object.hasOwn(r,k)).map(k=>[k,r[k]]));
-          const birth=String(r.birth||'').replace(/\D/g,'').slice(0,6);
+          const rawBirth=String(r.birth ?? '').trim();
+          const birth=/^\d{6}$/.test(rawBirth) ? rawBirth : ''; 
           const candidates=old.filter(o=>o.name.trim()===r.name.trim() && birth.length===6 && String(o.rrn||o.birth||'').replace(/\D/g,'').slice(0,6)===birth);
           const identities=new Set(candidates.map(o=>String(o.rrn||'').replace(/\D/g,'')));
           const accounts=new Set(candidates.map(o=>JSON.stringify([o.bankName||'',o.bankCode||'',o.accountNumber||''])));
           // 계좌 변경 및 동명이인 위험 때문에 자동으로 민감정보를 채우지 않습니다.
-          return {...n,id:id++,birth,rrn:'',accountNumber:'',bankCode:'',recoveryNeedsReview:true,note:'명세서 복구: 주민번호 및 계좌 직접 확인 필요'};
+          return {...n,id:id++,birth,rrn:'',accountNumber:'',bankCode:'',recoveryNeedsReview:true,note:birth?'명세서 복구: 주민번호 및 계좌 직접 확인 필요':'명세서 복구: 생년월일 미확인, 주민번호 및 계좌 직접 확인 필요'};
         });
         schools=[...new Set([...getSchools(),...rows.map(r=>r.school)])]; settings=getSettings();
       }
-      if(!confirm(`${slip?'누락 월 명세서 복구':'전체 백업 복구'}\n${restoreSummary(rows)}\n\n${slip?'기존 월은 유지합니다. 복구된 명세서의 주민번호·계좌는 비워 둡니다. 이체에 사용하지 마세요.':'백업 당시 금액을 재계산 없이 복원합니다.'}\n진행할까요?`)) return;
+      if(!confirm(`${slip?'누락 월 명세서 복구':'전체 백업 복구'}\n${restoreSummary(rows)}\n\n${slip?'기존 월은 유지합니다. 복구된 명세서의 주민번호·계좌는 비워 둡니다. 생년월일 미확인: '+rows.filter(r=>!r.birth).length+'건. 이체에 사용하지 마세요.':'백업 당시 금액을 재계산 없이 복원합니다.'}\n진행할까요?`)) return;
       if(JSON.stringify(getRecords())!==JSON.stringify(old)) throw Error('자료가 변경되었습니다. 다시 시도하세요.');
       const values={[STORAGE_KEY]:JSON.stringify(slip?[...old,...rows]:rows),[SCHOOL_KEY]:JSON.stringify(schools),[SETTING_KEY]:JSON.stringify(settings)};
       const previous=Object.fromEntries(Object.keys(values).map(k=>[k,localStorage.getItem(k)]));
