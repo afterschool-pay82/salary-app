@@ -133,7 +133,9 @@
       <button class="btn btn-tax" onclick="exportTaxCombinedCSV()">📊 세무신고용 강사별 합산 CSV</button>
       <button class="btn btn-split" onclick="exportSchoolSplitTransferCSV()">🏦 학교별 분할 이체용 CSV (세금 안분)</button>
       <button class="btn btn-setting" onclick="openSchoolSettingModal()">학교별 회차 설정</button>
-      <button class="btn btn-publish" onclick="exportDataJs()">📢 명세서 데이터 발행 (data.js 저장)</button>
+      <button class="btn btn-publish" id="publishSlipButton" onclick="exportDataJs()">📢 명세서 데이터 발행 (data.js 저장)</button>
+      <button class="btn btn-copy" id="publishPreviousFileButton" style="display:none" onclick="document.getElementById('publishPreviousFile').click()">기존 data.js 선택 후 발행</button>
+      <input type="file" id="publishPreviousFile" accept=".js" hidden onchange="exportDataJs(this)">
       <button class="btn btn-primary" onclick="downloadFullBackup()">💾 급여 전체 백업</button>
       <button class="btn btn-copy" onclick="document.getElementById('restoreBackup').click()">📂 급여 전체 복구</button>
       <button class="btn btn-copy" onclick="document.getElementById('restoreSlip').click()">📂 명세서 자료 복구</button>
@@ -1490,55 +1492,128 @@
     alert(`✅ [세무신고용 강사별 합산 CSV]가 다운로드되었습니다!`);
   }
 
-  function exportDataJs() {
-    const records = getRecords();
-    if (records.some(r=>r.recoveryNeedsReview)) return alert("복구 자료가 포함되어 있습니다. 검증 전 명세서 재발행을 중단합니다.");
-    if (records.length === 0) return alert('등록된 정산 내역이 없습니다.');
+  // 선택한 귀속월만 새로 발행합니다. 다른 월의 기존 발행본은 재계산하지 않습니다.
+  const SLIP_PUBLIC_FIELDS = ['school','category','month','subject','name','birth','bankName','material','lessons','baseRate','counts','grossPay','prevAddition','prevDeduction','stdPay','specialTax','indAccTax','incomeTax','localTax','netPay'];
 
-    const exportList = [...records].sort((a, b) => {
-      const sComp = (a.school || '').localeCompare(b.school || '', 'ko');
-      if (sComp !== 0) return sComp;
-      return (a.name || '').localeCompare(b.name || '', 'ko');
-    }).map(r => {
-      const rawId = (r.rrn || r.birth || '').replace(/[^0-9]/g, '');
-      const safeBirth = rawId.length >= 6 ? rawId.slice(0, 6) : rawId;
+  function parseExistingSlipData(raw) {
+    const match = raw.match(/^\s*window\.PAYROLL_PUBLIC_DATA\s*=\s*(\[[\s\S]*\])\s*;?\s*$/);
+    if (!match) throw Error('기존 data.js 형식이 올바르지 않습니다.');
+    const rows = JSON.parse(match[1]);
+    if (!Array.isArray(rows)) throw Error('기존 명세서 파일을 확인하세요.');
+    if (rows.length) validateRestoreRows(rows);
+    return rows;
+  }
 
-      return {
-        school: r.school,
-        category: r.category || '방과후',
-        month: r.month,
-        subject: r.subject,
-        name: r.name.trim(),
-        birth: safeBirth,
-        bankName: r.bankName || '',
-        // 공개 명세서 데이터에는 계좌번호를 포함하지 않습니다.
-        material: r.material,
-        lessons: r.lessons,
-        baseRate: r.baseRate || 0,
-        counts: r.counts || {},
-        grossPay: r.grossPay,
-        prevAddition: Number(r.prevAddition) || 0,
-        prevDeduction: Number(r.prevDeduction) || 0,
-        stdPay: r.stdPay,
-        specialTax: r.specialTax,
-        indAccTax: r.indAccTax,
-        incomeTax: r.incomeTax,
-        localTax: r.localTax,
-        netPay: r.netPay
-      };
+  function preservePublishedSlip(r) {
+    // 기존 발행본의 금액과 필드값을 유지하고, 허용된 명세서 필드만 복사합니다.
+    const out = Object.fromEntries(SLIP_PUBLIC_FIELDS.filter(k => Object.hasOwn(r,k)).map(k => [k,r[k]]));
+    if (Object.hasOwn(out,'birth')) {
+      const raw = String(out.birth ?? '').replace(/\D/g,'');
+      if (raw.length > 6) out.birth = raw.slice(0,6);
+    }
+    if (out.counts && typeof out.counts === 'object' && !Array.isArray(out.counts)) {
+      out.counts = Object.fromEntries(Object.entries(out.counts).filter(([k,v]) => /^[wec]\d+$/.test(k) && Number.isFinite(v)));
+    }
+    return out;
+  }
+
+  function newPublishedSlip(r) {
+    const rawId = String(r.rrn || r.birth || '').replace(/[^0-9]/g, '');
+    return preservePublishedSlip({
+      school: r.school,
+      category: r.category || '방과후',
+      month: r.month,
+      subject: r.subject,
+      name: r.name.trim(),
+      birth: rawId.slice(0,6),
+      bankName: r.bankName || '',
+      material: r.material,
+      lessons: r.lessons,
+      baseRate: r.baseRate || 0,
+      counts: r.counts || {},
+      grossPay: r.grossPay,
+      prevAddition: Number(r.prevAddition) || 0,
+      prevDeduction: Number(r.prevDeduction) || 0,
+      stdPay: r.stdPay,
+      specialTax: r.specialTax,
+      indAccTax: r.indAccTax,
+      incomeTax: r.incomeTax,
+      localTax: r.localTax,
+      netPay: r.netPay
     });
+  }
 
-    const fileContent = "window.PAYROLL_PUBLIC_DATA = " + JSON.stringify(exportList, null, 2) + ";";
-    const blob = new Blob([fileContent], { type: "application/javascript;charset=utf-8;" });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "data.js";
-    link.click();
+  async function exportDataJs(input) {
+    const file = input ? input.files[0] : null;
+    if (input) { input.value = ''; if (!file) return; }
+    const publishButton = document.getElementById('publishSlipButton');
+    const fallbackButton = document.getElementById('publishPreviousFileButton');
+    if (publishButton.disabled) return;
+    const month = document.getElementById('activeMonth').value;
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return alert('귀속월을 먼저 선택해 주세요.');
+    const allRecords = getRecords();
+    const current = allRecords.filter(r => r.month === month);
+    if (!current.length) return alert('[' + month + '] 귀속월에 등록된 정산 내역이 없습니다.');
+    const pending = current.filter(r => r.recoveryNeedsReview || r.recoveryDraft);
+    if (pending.length) {
+      return alert('[' + month + '] 귀속월에 확인이 필요한 복구·임시 자료가 ' + pending.length + '건 있습니다.\n\n이번 달 자료만 확인하고 저장한 뒤 다시 발행해 주세요. 다른 달의 복구 자료는 발행을 막지 않습니다.');
+    }
+    const snapshot = JSON.stringify(allRecords);
+    publishButton.disabled = true;
+    fallbackButton.disabled = true;
+    try {
+      validateRestoreRows(current);
+      let previous;
+      try {
+        if (file) {
+          previous = parseExistingSlipData(await file.text());
+        } else {
+          const resp = await fetch('./data.js', {cache:'no-store'});
+          if (!resp.ok) throw Error('기존 data.js를 읽을 수 없습니다.');
+          previous = parseExistingSlipData(await resp.text());
+        }
+      } catch (e) {
+        fallbackButton.style.display = '';
+        alert('기존 명세서 파일을 읽을 수 없습니다.\n지난달까지 발행된 자료를 잃지 않도록 새 파일 생성을 중단했습니다.\n\n[기존 data.js 선택 후 발행] 버튼에서 마지막으로 발행한 data.js 파일을 선택해 주세요.\n\n' + e.message);
+        return;
+      }
+      if (document.getElementById('activeMonth').value !== month || JSON.stringify(getRecords()) !== snapshot) {
+        throw Error('명세서를 준비하는 동안 선택 월 또는 정산 자료가 변경되었습니다. 다시 발행해 주세요.');
+      }
 
-    alert(
-      "✅ [data.js] 파일이 다운로드되었습니다!\n\n" +
-      "주의: 이름·생년월일·급여액은 여전히 공개됩니다. 인증 서버 구축 전에는 GitHub에 업로드하지 마세요."
-    );
+      const otherPublished = previous.filter(r => r.month !== month);
+      const knownMonths = new Set(otherPublished.map(r => r.month));
+      const missingMonths = [...new Set(allRecords.filter(r => r.month !== month && !knownMonths.has(r.month)).map(r => r.month))].sort();
+      // 이전 발행본에 누락된 귀속월이 있으면 오래된 파일로 덮어쓰지 않도록 한 번 더 안내합니다.
+      if (missingMonths.length && !confirm('기존 발행본에 다음 귀속월 명세서가 없습니다:\n' + missingMonths.join(', ') + '\n\n이 월들은 이번에 새로 발행되지 않습니다. 이미 발행했던 월이라면 취소하고 최신 data.js 파일을 선택하세요. 미발행 월인 경우에만 계속하세요.')) {
+        fallbackButton.style.display = '';
+        return;
+      }
+
+      const newRows = [...current].sort((a,b) => (a.school || '').localeCompare(b.school || '', 'ko') || (a.name || '').localeCompare(b.name || '', 'ko')).map(newPublishedSlip);
+      const exportList = [...otherPublished.map(preservePublishedSlip), ...newRows];
+      const prevCount = previous.filter(r=>r.month===month).length;
+      const [year,mon] = month.split('-').map(Number);
+      const payMonth = mon===12 ? (year+1)+'-01' : year+'-'+String(mon+1).padStart(2,'0');
+      if (!confirm('명세서 파일 생성\n\n선택 귀속월: ' + month + ' (지급월 ' + payMonth + ')\n새로 발행할 내역: ' + newRows.length + '건' + (prevCount ? ' (기존 해당 월 ' + prevCount + '건 교체)' : '') + '\n다른 월 기존 발행 내역 유지: ' + otherPublished.length + '건\n\n실제 정산 내역과 금액을 확인한 후 진행하세요.')) return;
+      if (document.getElementById('activeMonth').value !== month || JSON.stringify(getRecords()) !== snapshot) throw Error('선택 월 또는 정산 자료가 변경되었습니다. 다시 발행해 주세요.');
+
+      const fileContent = "window.PAYROLL_PUBLIC_DATA = " + JSON.stringify(exportList, null, 2) + ";";
+      const blob = new Blob([fileContent], {type:"application/javascript;charset=utf-8;"});
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(blob);
+      link.href = url;
+      link.download = 'data.js';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      fallbackButton.style.display = 'none';
+      alert('✅ [data.js] 다운로드를 요청했습니다.\n' + month + ' 귀속 명세서: ' + newRows.length + '건\n다른 월 명세서 유지: ' + otherPublished.length + '건\n\n기존 웹사이트의 파일과 급여대장은 변경되지 않았습니다.\n주의: 이름·생년월일·급여액은 파일에 포함됩니다. 인증 서버 구축 전에는 GitHub에 업로드하지 마세요.');
+    } catch(e) {
+      alert('명세서 발행 안내: ' + e.message + '\n기존 급여자료는 변경되지 않았습니다.');
+    } finally {
+      publishButton.disabled = false;
+      fallbackButton.disabled = false;
+    }
   }
 
   function deleteItem(id) {
