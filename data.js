@@ -13603,7 +13603,7 @@ window.PAYROLL_PUBLIC_DATA = [
     "month": "2026-11",
     "subject": "미술교실",
     "name": "오윤정",
-    "birth": "850303",
+    "birth": "950729",
     "bankName": "국민은행",
     "material": 0,
     "lessons": "10",
