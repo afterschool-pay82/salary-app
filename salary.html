@@ -658,7 +658,7 @@
     const records = getRecords().filter(r => r.month === month);
     if (!records.length) return alert('마감할 급여자료가 없습니다.');
     if (records.some(r => r.recoveryDraft)) return alert('복사한 임시 정산 내역을 모두 확인하고 저장한 후 마감하세요.');
-    if (records.some(r => r.recoveryNeedsReview) && !confirm('복구된 과거 지급자료입니다. 실제 지급대장과 금액을 대조했으며 조회용으로 마감하시겠습니까? 개인정보 미확인 표시와 신고·이체 제한은 유지됩니다.')) return;
+    if (records.some(r => r.recoveryNeedsReview) && !confirm('복구된 과거 지급자료입니다. 실제 지급대장과 금액을 대조했으며 조회용으로 마감하시겠습니까? 개인정보 미확인 표시는 유지되며, 신고·이체 CSV 생성 시 확인 안내가 표시됩니다.')) return;
     if (!confirm(`[${month}] 귀속 급여 ${records.length}건을 마감하시겠습니까? 지급 완료 후 진행하세요. 마감 후 수정할 수 없습니다.`)) return;
     localStorage.setItem(MONTH_LOCK_PREFIX + month, 'yes');
     renderTable();
@@ -1308,13 +1308,31 @@
     `;
   }
 
+  // 신고·이체 CSV 생성은 허용하되, 실제 확인이 필요한 자료가 있으면 안내합니다.
+  function confirmPayrollCSVExport(monthRecords, activeMonth, exportLabel) {
+    const pending = monthRecords.filter(r =>
+      r.recoveryNeedsReview || r.recoveryDraft ||
+      !/^\d{13}$/.test(String(r.rrn || '').replace(/\D/g,'')) ||
+      !String(r.bankName || '').trim() ||
+      !String(r.bankCode || '').trim() ||
+      !String(r.accountNumber || '').trim()
+    );
+    if (!pending.length) return true;
+    return confirm(
+      '[' + activeMonth + '] ' + exportLabel + '\n\n' +
+      '개인정보 누락 또는 복구·임시 확인 표시가 있는 정산 내역: ' + pending.length + '건\n' +
+      'CSV 다운로드는 가능합니다. 실제 신고·이체 전에 주민번호, 계좌 및 지급액을 원본과 대조해 주세요.\n\n' +
+      '확인: CSV 다운로드 / 취소: 다운로드 중단'
+    );
+  }
+
   function exportSchoolSplitTransferCSV() {
-    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && (r.recoveryNeedsReview || !/^\d{13}$/.test(String(r.rrn||'').replace(/\D/g,'')) || !r.accountNumber || !r.bankCode))) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
     const monthRecords = records.filter(r => r.month === activeMonth);
     if (monthRecords.length === 0) return alert(`${activeMonth} 월에 등록된 데이터가 없습니다.`);
+    if (!confirmPayrollCSVExport(monthRecords, activeMonth, '학교별 분할 이체용 CSV')) return;
 
     const grouped = {};
     monthRecords.forEach(r => {
@@ -1419,12 +1437,12 @@
   }
 
   function exportTaxCombinedCSV() {
-    if(getRecords().some(r=>r.month===document.getElementById("activeMonth").value && (r.recoveryNeedsReview || !/^\d{13}$/.test(String(r.rrn||'').replace(/\D/g,'')) || !r.accountNumber || !r.bankCode))) return alert("명세서 복구 월은 개인정보가 불완전하여 신고·이체용으로 내보낼 수 없습니다.");
     const records = getRecords();
     const activeMonth = document.getElementById('activeMonth').value;
 
     const monthRecords = records.filter(r => r.month === activeMonth);
     if (monthRecords.length === 0) return alert(`${activeMonth} 월에 등록된 데이터가 없습니다.`);
+    if (!confirmPayrollCSVExport(monthRecords, activeMonth, '세무신고용 강사별 합산 CSV')) return;
 
     const grouped = {};
     monthRecords.forEach(r => {
