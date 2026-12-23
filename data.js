@@ -15639,20 +15639,22 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "890104",
     "bankName": "국민은행",
     "material": 0,
-    "lessons": "8",
+    "lessons": "8, 2, 1",
     "baseRate": 28000,
     "counts": {
+      "e1": 1,
+      "e2": 23,
       "e8": 24
     },
-    "grossPay": 672000,
+    "grossPay": 836500,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 542304,
+    "stdPay": 675056,
     "specialTax": 0,
-    "indAccTax": 1780,
-    "incomeTax": 20160,
-    "localTax": 2010,
-    "netPay": 648050
+    "indAccTax": 2220,
+    "incomeTax": 25090,
+    "localTax": 2500,
+    "netPay": 806690
   },
   {
     "school": "연학초",
@@ -15663,22 +15665,22 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "891020",
     "bankName": "국민은행",
     "material": 0,
-    "lessons": "12, 11, 9",
+    "lessons": "12, 3, 2",
     "baseRate": 37000,
     "counts": {
-      "c9": 2,
-      "c11": 1,
-      "c12": 16
+      "c2": 2,
+      "c3": 15,
+      "c12": 19
     },
-    "grossPay": 681410,
+    "grossPay": 854070,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 549898,
+    "stdPay": 689234,
     "specialTax": 0,
-    "indAccTax": 1810,
-    "incomeTax": 20440,
-    "localTax": 2040,
-    "netPay": 657120
+    "indAccTax": 2270,
+    "incomeTax": 25620,
+    "localTax": 2560,
+    "netPay": 823620
   },
   {
     "school": "연학초",
@@ -15738,20 +15740,21 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "901015",
     "bankName": "하나은행",
     "material": 0,
-    "lessons": "4",
+    "lessons": "4, 1",
     "baseRate": 24000,
     "counts": {
-      "w4": 21
+      "w4": 21,
+      "w1": 20
     },
-    "grossPay": 504000,
+    "grossPay": 624000,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 406728,
+    "stdPay": 503568,
     "specialTax": 0,
-    "indAccTax": 1340,
-    "incomeTax": 15120,
-    "localTax": 1510,
-    "netPay": 486030
+    "indAccTax": 1660,
+    "incomeTax": 18720,
+    "localTax": 1870,
+    "netPay": 601750
   },
   {
     "school": "연학초",
@@ -15790,18 +15793,18 @@ window.PAYROLL_PUBLIC_DATA = [
     "lessons": "4, 3",
     "baseRate": 24000,
     "counts": {
-      "w4": 18,
-      "w3": 2
+      "w4": 17,
+      "w3": 3
     },
-    "grossPay": 468000,
+    "grossPay": 462000,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 377676,
+    "stdPay": 372834,
     "specialTax": 0,
-    "indAccTax": 1240,
-    "incomeTax": 14040,
-    "localTax": 1400,
-    "netPay": 451320
+    "indAccTax": 1230,
+    "incomeTax": 13860,
+    "localTax": 1380,
+    "netPay": 445530
   },
   {
     "school": "연학초",
@@ -15861,21 +15864,22 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "790701",
     "bankName": "국민은행",
     "material": 0,
-    "lessons": "8, 2",
+    "lessons": "8, 2, 1",
     "baseRate": 28000,
     "counts": {
-      "e2": 55,
+      "e1": 1,
+      "e2": 54,
       "e8": 57
     },
-    "grossPay": 1981000,
+    "grossPay": 1977500,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 1598667,
-    "specialTax": 12780,
-    "indAccTax": 5270,
-    "incomeTax": 59430,
-    "localTax": 5940,
-    "netPay": 1897580
+    "stdPay": 1595842,
+    "specialTax": 12760,
+    "indAccTax": 5260,
+    "incomeTax": 59320,
+    "localTax": 5930,
+    "netPay": 1894230
   },
   {
     "school": "연학초",
@@ -15886,21 +15890,21 @@ window.PAYROLL_PUBLIC_DATA = [
     "birth": "750521",
     "bankName": "농협은행",
     "material": 0,
-    "lessons": "4, 3",
+    "lessons": "4, 1",
     "baseRate": 24000,
     "counts": {
-      "w4": 43,
-      "w3": 1
+      "w4": 44,
+      "w1": 42
     },
-    "grossPay": 1050000,
+    "grossPay": 1308000,
     "prevAddition": 0,
     "prevDeduction": 0,
-    "stdPay": 847350,
+    "stdPay": 1055556,
     "specialTax": 10640,
-    "indAccTax": 2790,
-    "incomeTax": 31500,
-    "localTax": 3150,
-    "netPay": 1001920
+    "indAccTax": 3480,
+    "incomeTax": 39240,
+    "localTax": 3920,
+    "netPay": 1250720
   },
   {
     "school": "온동네돌봄센터",
